@@ -39,3 +39,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# uploads privés
+/storage
+
+# prisma client généré
+/src/generated
+
+!.env.example
+/.next-*/
