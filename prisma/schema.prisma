@@ -1,0 +1,594 @@
+// CIS Connect — modèle de données MySQL (base : cis_connect)
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+// ───────────────────────── Organisation & identité ─────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+  /// Inscription libre en attente de validation par l'administration.
+  PENDING
+}
+
+enum PresenceMode {
+  AUTO
+  AWAY
+  DND
+}
+
+enum ThemeMode {
+  DARK
+  LIGHT
+  SYSTEM
+}
+
+model Department {
+  id          String   @id @default(cuid()) @db.VarChar(30)
+  name        String   @unique @db.VarChar(120)
+  description String?  @db.VarChar(500)
+  managerId   String?  @map("manager_id") @db.VarChar(30)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  manager       User?          @relation("DepartmentManager", fields: [managerId], references: [id], onDelete: SetNull)
+  users         User[]         @relation("DepartmentUsers")
+  announcements Announcement[]
+  invitations   Invitation[]
+
+  @@map("departments")
+}
+
+model User {
+  id                String       @id @default(cuid()) @db.VarChar(30)
+  email             String       @unique @db.VarChar(191)
+  username          String       @unique @db.VarChar(60)
+  firstName         String       @map("first_name") @db.VarChar(80)
+  lastName          String       @map("last_name") @db.VarChar(80)
+  jobTitle          String?      @map("job_title") @db.VarChar(120)
+  phone             String?      @db.VarChar(40)
+  avatarColor       String       @default("#a855f7") @map("avatar_color") @db.VarChar(9)
+  /// Photo de profil (clé de stockage privée) ; null = initiales sur fond de couleur.
+  avatarKey         String?      @map("avatar_key") @db.VarChar(191)
+  passwordHash      String       @map("password_hash") @db.VarChar(255)
+  status            UserStatus   @default(ACTIVE)
+  departmentId      String?      @map("department_id") @db.VarChar(30)
+  failedLogins      Int          @default(0) @map("failed_logins")
+  lockedUntil       DateTime?    @map("locked_until")
+  lastLoginAt       DateTime?    @map("last_login_at")
+  lastSeenAt        DateTime?    @map("last_seen_at")
+  presenceMode      PresenceMode @default(AUTO) @map("presence_mode")
+  pushEnabled       Boolean      @default(true) @map("push_enabled")
+  pushPreview       Boolean      @default(false) @map("push_preview")
+  theme             ThemeMode    @default(DARK)
+  accent            String       @default("violet") @db.VarChar(20)
+  passwordChangedAt DateTime     @default(now()) @map("password_changed_at")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  department          Department?          @relation("DepartmentUsers", fields: [departmentId], references: [id], onDelete: SetNull)
+  managedDepartments  Department[]         @relation("DepartmentManager")
+  roles               UserRole[]
+  permissionOverrides UserPermission[]
+  sessions            Session[]
+  memberships         ConversationMember[]
+  messages            Message[]
+  receipts            MessageReceipt[]
+  messageStates       MessageUserState[]
+  reactions           Reaction[]
+  attachments         Attachment[]
+  announcements       Announcement[]
+  announcementReads   AnnouncementRead[]
+  notifications       Notification[]
+  pushSubscriptions   PushSubscription[]
+  auditLogs           AuditLog[]
+  invitationsSent     Invitation[]
+  passwordResets      PasswordReset[]
+  requestsSent        ContactRequest[]     @relation("RequestsSent")
+  requestsReceived    ContactRequest[]     @relation("RequestsReceived")
+  requestsAnswered    ContactRequest[]     @relation("RequestsAnswered")
+  createdConversation Conversation[]
+  statuses            Status[]
+  statusViews         StatusView[]
+  meetings            Meeting[]
+
+  @@index([departmentId])
+  @@index([status])
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(cuid()) @db.VarChar(30)
+  code        String           @unique @db.VarChar(40)
+  label       String           @db.VarChar(80)
+  description String?          @db.VarChar(255)
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(cuid()) @db.VarChar(30)
+  code        String           @unique @db.VarChar(80)
+  description String?          @db.VarChar(255)
+  roles       RolePermission[]
+  users       UserPermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.VarChar(30)
+  permissionId String     @map("permission_id") @db.VarChar(30)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  userId     String   @map("user_id") @db.VarChar(30)
+  roleId     String   @map("role_id") @db.VarChar(30)
+  assignedAt DateTime @default(now()) @map("assigned_at")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+enum PermissionEffect {
+  GRANT
+  DENY
+}
+
+/// Permission attribuée (GRANT) ou retirée (DENY) à un utilisateur précis, en plus de ses rôles.
+model UserPermission {
+  userId       String           @map("user_id") @db.VarChar(30)
+  permissionId String           @map("permission_id") @db.VarChar(30)
+  effect       PermissionEffect
+  assignedAt   DateTime         @default(now()) @map("assigned_at")
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  permission   Permission       @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permissionId])
+  @@index([permissionId])
+  @@map("user_permissions")
+}
+
+/// Sessions d'authentification ; seul le hash SHA-256 du jeton est stocké.
+model Session {
+  id         String    @id @default(cuid()) @db.VarChar(30)
+  userId     String    @map("user_id") @db.VarChar(30)
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ip         String?   @db.VarChar(64)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime  @default(now()) @map("last_used_at")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Appareils abonnés aux notifications push (PWA).
+model PushSubscription {
+  id           String   @id @default(cuid()) @db.VarChar(30)
+  userId       String   @map("user_id") @db.VarChar(30)
+  endpoint     String   @db.VarChar(1000)
+  /// SHA-256 de l'endpoint (index unique compatible avec les limites InnoDB).
+  endpointHash String   @unique @map("endpoint_hash") @db.Char(64)
+  p256dh       String   @db.VarChar(255)
+  auth         String   @db.VarChar(255)
+  userAgent    String?  @map("user_agent") @db.VarChar(255)
+  createdAt    DateTime @default(now()) @map("created_at")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("devices")
+}
+
+model Invitation {
+  id             String        @id @default(cuid()) @db.VarChar(30)
+  email          String        @db.VarChar(191)
+  tokenHash      String        @unique @map("token_hash") @db.Char(64)
+  roleCode       String        @map("role_code") @db.VarChar(40)
+  departmentId   String?       @map("department_id") @db.VarChar(30)
+  invitedById    String        @map("invited_by_id") @db.VarChar(30)
+  /// Groupe rejoint automatiquement à la création du compte.
+  conversationId String?       @map("conversation_id") @db.VarChar(30)
+  expiresAt      DateTime      @map("expires_at")
+  acceptedAt     DateTime?     @map("accepted_at")
+  revokedAt      DateTime?     @map("revoked_at")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  department     Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  invitedBy      User          @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  conversation   Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([email])
+  @@map("invitations")
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid()) @db.VarChar(30)
+  userId    String    @map("user_id") @db.VarChar(30)
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_resets")
+}
+
+// ───────────────────────────────── Messagerie ─────────────────────────────────
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum MessageKind {
+  TEXT
+  IMAGE
+  FILE
+  SYSTEM
+}
+
+model Conversation {
+  id                String           @id @default(cuid()) @db.VarChar(30)
+  type              ConversationType
+  /// Clé unique « idA:idB » triée, uniquement pour les conversations directes.
+  directKey         String?          @unique @map("direct_key") @db.VarChar(70)
+  title             String?          @db.VarChar(120)
+  description       String?          @db.VarChar(1000)
+  rules             String?          @db.Text
+  isPrivate         Boolean          @default(true) @map("is_private")
+  /// Groupe : seuls ses administrateurs peuvent envoyer des messages et lancer des appels.
+  onlyAdminsCanSend Boolean          @default(false) @map("only_admins_can_send")
+  /// Icône du groupe (clé de stockage privée) ; null = icône par défaut.
+  avatarKey         String?          @map("avatar_key") @db.VarChar(191)
+  createdById       String           @map("created_by_id") @db.VarChar(30)
+  lastMessageAt     DateTime         @default(now()) @map("last_message_at")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  createdBy   User                 @relation(fields: [createdById], references: [id])
+  members     ConversationMember[]
+  messages    Message[]
+  attachments Attachment[]
+  invitations Invitation[]
+  requests    ContactRequest[]
+
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+model ConversationMember {
+  conversationId String     @map("conversation_id") @db.VarChar(30)
+  userId         String     @map("user_id") @db.VarChar(30)
+  role           MemberRole @default(MEMBER)
+  pinned         Boolean    @default(false)
+  muted          Boolean    @default(false)
+  /// Discussion rangée dans « Archivées » ; un nouveau message ne la ressort pas si elle est en sourdine.
+  archived       Boolean    @default(false)
+  joinedAt       DateTime   @default(now()) @map("joined_at")
+  leftAt         DateTime?  @map("left_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_members")
+}
+
+model Message {
+  id             String      @id @default(cuid()) @db.VarChar(30)
+  conversationId String      @map("conversation_id") @db.VarChar(30)
+  authorId       String      @map("author_id") @db.VarChar(30)
+  kind           MessageKind @default(TEXT)
+  body           String      @db.Text
+  replyToId      String?     @map("reply_to_id") @db.VarChar(30)
+  /// Message transféré depuis une autre discussion (mention « Transféré »).
+  forwarded      Boolean     @default(false)
+  /// Vu unique : média consultable une seule fois par chaque destinataire, ni transférable ni téléchargeable.
+  viewOnce       Boolean     @default(false) @map("view_once")
+  pinnedAt       DateTime?   @map("pinned_at")
+  editedAt       DateTime?   @map("edited_at")
+  deletedAt      DateTime?   @map("deleted_at")
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation       @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author       User               @relation(fields: [authorId], references: [id])
+  replyTo      Message?           @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies      Message[]          @relation("Replies")
+  receipts     MessageReceipt[]
+  reactions    Reaction[]
+  attachments  Attachment[]
+  userStates   MessageUserState[]
+
+  @@index([conversationId, createdAt])
+  @@index([authorId])
+  @@map("messages")
+}
+
+model MessageReceipt {
+  messageId   String    @map("message_id") @db.VarChar(30)
+  userId      String    @map("user_id") @db.VarChar(30)
+  deliveredAt DateTime? @map("delivered_at")
+  readAt      DateTime? @map("read_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId, readAt])
+  @@map("message_receipts")
+}
+
+/// État personnel d'un message : marqué important (⭐) ou supprimé pour soi uniquement.
+model MessageUserState {
+  messageId String    @map("message_id") @db.VarChar(30)
+  userId    String    @map("user_id") @db.VarChar(30)
+  starredAt DateTime? @map("starred_at")
+  hiddenAt  DateTime? @map("hidden_at")
+  /// Média à vue unique déjà ouvert par cet utilisateur.
+  viewedAt  DateTime? @map("viewed_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId, starredAt])
+  @@map("message_user_states")
+}
+
+model Reaction {
+  messageId String   @map("message_id") @db.VarChar(30)
+  userId    String   @map("user_id") @db.VarChar(30)
+  emoji     String   @db.VarChar(16)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId, emoji])
+  @@map("reactions")
+}
+
+model Attachment {
+  id             String   @id @default(cuid()) @db.VarChar(30)
+  conversationId String   @map("conversation_id") @db.VarChar(30)
+  messageId      String?  @map("message_id") @db.VarChar(30)
+  uploaderId     String   @map("uploader_id") @db.VarChar(30)
+  originalName   String   @map("original_name") @db.VarChar(255)
+  storageKey     String   @unique @map("storage_key") @db.VarChar(191)
+  mimeType       String   @map("mime_type") @db.VarChar(120)
+  size           Int
+  sha256         String   @db.Char(64)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  message      Message?     @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  uploader     User         @relation(fields: [uploaderId], references: [id])
+
+  @@index([conversationId, createdAt])
+  @@map("attachments")
+}
+
+// ─────────────────────────── Annonces & notifications ───────────────────────────
+
+enum AnnouncementPriority {
+  NORMAL
+  IMPORTANT
+  URGENT
+}
+
+model Announcement {
+  id           String               @id @default(cuid()) @db.VarChar(30)
+  title        String               @db.VarChar(200)
+  body         String               @db.Text
+  priority     AnnouncementPriority @default(NORMAL)
+  requiresAck  Boolean              @default(false) @map("requires_ack")
+  departmentId String?              @map("department_id") @db.VarChar(30)
+  authorId     String               @map("author_id") @db.VarChar(30)
+  publishedAt  DateTime             @default(now()) @map("published_at")
+  archivedAt   DateTime?            @map("archived_at")
+
+  department Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  author     User               @relation(fields: [authorId], references: [id])
+  reads      AnnouncementRead[]
+
+  @@index([publishedAt])
+  @@map("announcements")
+}
+
+model AnnouncementRead {
+  announcementId String    @map("announcement_id") @db.VarChar(30)
+  userId         String    @map("user_id") @db.VarChar(30)
+  readAt         DateTime  @default(now()) @map("read_at")
+  acknowledgedAt DateTime? @map("acknowledged_at")
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
+  @@map("announcement_reads")
+}
+
+enum NotificationType {
+  MENTION
+  ANNOUNCEMENT
+  GROUP
+  SYSTEM
+}
+
+model Notification {
+  id        String           @id @default(cuid()) @db.VarChar(30)
+  userId    String           @map("user_id") @db.VarChar(30)
+  type      NotificationType
+  title     String           @db.VarChar(200)
+  body      String?          @db.VarChar(500)
+  link      String?          @db.VarChar(255)
+  readAt    DateTime?        @map("read_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+// ─────────────────────────────── Administration ───────────────────────────────
+
+/// Journal d'audit en ajout seul, chaîné par HMAC pour détecter toute altération.
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @map("actor_id") @db.VarChar(30)
+  action     String   @db.VarChar(80)
+  targetType String?  @map("target_type") @db.VarChar(40)
+  targetId   String?  @map("target_id") @db.VarChar(64)
+  ip         String?  @db.VarChar(64)
+  metadata   Json?
+  prevHash   String   @map("prev_hash") @db.Char(64)
+  hash       String   @db.Char(64)
+  createdAt  DateTime @default(now()) @map("created_at")
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model Setting {
+  key       String   @id @db.VarChar(80)
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}
+
+// ─────────────────────────── Demandes de mise en relation ───────────────────────────
+
+enum ContactRequestKind {
+  /// Demande de discussion privée entre deux collaborateurs.
+  DIRECT
+  /// Un collaborateur demande à rejoindre un groupe ; un responsable du groupe répond.
+  GROUP_JOIN
+  /// Un responsable invite un collaborateur dans son groupe ; l'invité répond.
+  GROUP_INVITE
+}
+
+enum ContactRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+}
+
+model ContactRequest {
+  id             String               @id @default(cuid()) @db.VarChar(30)
+  kind           ContactRequestKind
+  status         ContactRequestStatus @default(PENDING)
+  fromUserId     String               @map("from_user_id") @db.VarChar(30)
+  /// Destinataire (DIRECT, GROUP_INVITE) ; null pour GROUP_JOIN (les responsables du groupe répondent).
+  toUserId       String?              @map("to_user_id") @db.VarChar(30)
+  conversationId String?              @map("conversation_id") @db.VarChar(30)
+  message        String?              @db.VarChar(500)
+  respondedById  String?              @map("responded_by_id") @db.VarChar(30)
+  createdAt      DateTime             @default(now()) @map("created_at")
+  respondedAt    DateTime?            @map("responded_at")
+
+  fromUser     User          @relation("RequestsSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser       User?         @relation("RequestsReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+  respondedBy  User?         @relation("RequestsAnswered", fields: [respondedById], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([toUserId, status])
+  @@index([fromUserId, status])
+  @@index([conversationId, status])
+  @@map("contact_requests")
+}
+
+// ─────────────────────────────── Statuts ───────────────────────────────
+
+/// Statut éphémère (24 h) visible par les personnes ayant une discussion ou un groupe en commun avec l'auteur.
+model Status {
+  id         String   @id @default(cuid()) @db.VarChar(30)
+  authorId   String   @map("author_id") @db.VarChar(30)
+  text       String?  @db.VarChar(700)
+  /// Fond des statuts texte (clé de STATUS_BACKGROUNDS).
+  background String?  @db.VarChar(20)
+  storageKey String?  @map("storage_key") @db.VarChar(191)
+  mimeType   String?  @map("mime_type") @db.VarChar(120)
+  createdAt  DateTime @default(now()) @map("created_at")
+  expiresAt  DateTime @map("expires_at")
+
+  author User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  views  StatusView[]
+
+  @@index([authorId, expiresAt])
+  @@index([expiresAt])
+  @@map("statuses")
+}
+
+model StatusView {
+  statusId String   @map("status_id") @db.VarChar(30)
+  userId   String   @map("user_id") @db.VarChar(30)
+  viewedAt DateTime @default(now()) @map("viewed_at")
+
+  status Status @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([statusId, userId])
+  @@index([userId])
+  @@map("status_views")
+}
+
+// ─────────────────────────────── Réunions ───────────────────────────────
+
+/// Réunion programmée ou instantanée, rejointe par lien (/reunions/:code) par tout utilisateur connecté.
+model Meeting {
+  id               String    @id @default(cuid()) @db.VarChar(30)
+  code             String    @unique @db.VarChar(14)
+  title            String    @db.VarChar(120)
+  description      String?   @db.VarChar(1000)
+  hostId           String    @map("host_id") @db.VarChar(30)
+  startsAt         DateTime  @map("starts_at")
+  durationMinutes  Int       @map("duration_minutes")
+  remindedAt       DateTime? @map("reminded_at")
+  cancelledAt      DateTime? @map("cancelled_at")
+  /// « Terminer pour tous » : le lien ne permet plus d'entrer.
+  endedAt          DateTime? @map("ended_at")
+  /// Les personnes sans compte peuvent demander à entrer par le lien.
+  allowGuests      Boolean   @default(true) @map("allow_guests")
+  reactionsEnabled Boolean   @default(true) @map("reactions_enabled")
+  chatEnabled      Boolean   @default(true) @map("chat_enabled")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  host User @relation(fields: [hostId], references: [id], onDelete: Cascade)
+
+  @@index([hostId, startsAt])
+  @@index([startsAt])
+  @@map("meetings")
+}

@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE `users` ADD COLUMN `accent` VARCHAR(20) NOT NULL DEFAULT 'violet',
+    ADD COLUMN `theme` ENUM('DARK', 'LIGHT', 'SYSTEM') NOT NULL DEFAULT 'DARK';

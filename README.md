@@ -42,7 +42,7 @@ Générer des clés VAPID : `npx web-push generate-vapid-keys`.
 Si le moteur par défaut du serveur est **MyISAM** (cas de WAMP), les clés étrangères et transactions ne fonctionnent pas. La migration initiale force `ENGINE=InnoDB` ; pour les migrations futures, réglez `default_storage_engine=InnoDB` dans `my.ini` (ou ajoutez `ENGINE=InnoDB` au SQL généré avec `prisma migrate dev --create-only`).
 
 ### Tester sur téléphone en réseau local
-`DEV_ORIGINS=192.168.1.20 npm run dev`, puis ouvrir `http://192.168.1.20:3100` sur le téléphone. Les notifications push et l'installation exigent HTTPS (sauf `localhost`) : utilisez un tunnel HTTPS ou l'environnement de recette.
+Lancer `npm run dev`, puis ouvrir `http://<adresse-du-poste>:3100` sur le téléphone : les adresses réseau du poste sont autorisées automatiquement au démarrage (`DEV_ORIGINS` reste disponible pour un autre hôte, par exemple un tunnel). Les notifications push et l'installation exigent HTTPS (sauf `localhost`) : utilisez un tunnel HTTPS ou l'environnement de recette.
 
 ---
 
@@ -75,7 +75,7 @@ src/
 
 **Règles de dépendance** : `domain` ne dépend de rien d'externe (testable sans base) ; `application` orchestre les cas d'usage via des **ports** (interfaces de repositories, horloge, temps réel…) ; `infrastructure` implémente ces ports avec Prisma/Node ; la présentation (`app`, `server`, `ui`) n'appelle que la couche application via `container()`.
 
-Exemples de règles portées par le domaine : verrouillage du compte après N échecs (`User`), accès réservé aux membres actifs et gestion réservée aux responsables (`Conversation`), fenêtre de modification et suppression logique (`Message`), signature binaire des fichiers (`file-policy`), publication des annonces par périmètre (`announcement`), absence de contenu sur écran verrouillé par défaut (`notification`).
+Exemples de règles portées par le domaine : verrouillage du compte après N échecs (`User`), accès réservé aux membres actifs et gestion réservée aux administrateurs du groupe (`Conversation`), fenêtre de modification et suppression logique (`Message`), signature binaire des fichiers (`file-policy`), publication des annonces par périmètre (`announcement`), absence de contenu sur écran verrouillé par défaut (`notification`).
 
 ### Flux d'envoi d'un message (§5.1 du cahier des charges)
 1. session vérifiée (cookie HttpOnly → table `sessions`) → 2. appartenance à la conversation → 3. validation (Zod + domaine) → 4. fichiers vérifiés puis stockés hors `public/` → 5. **transaction MySQL** (message + pièces jointes + accusés) → 6. réponse au client → 7. diffusion Socket.IO aux seuls membres → 8. notifications de mention et push aux destinataires hors ligne (selon sourdine/DND).
@@ -87,12 +87,21 @@ Statuts : `En cours d'envoi` et `Échec` (côté client, avec « Réessayer ») 
 ## 3. Fonctionnalités
 
 - **Messagerie** : conversations privées et groupes, réponses, réactions, modification (15 min, paramétrable), suppression logique, épinglage, mentions `@prenom.nom`, indicateur de saisie, accusés d'envoi/distribution/lecture, compteurs non lus, recherche par mot et période limitée aux conversations de l'utilisateur.
-- **Groupes** : création (permission), description et règles, co-responsables, ajout/retrait, départ, transfert automatique de responsabilité, épingler/sourdine.
+- **Groupes** : chacun peut en créer et en devient l'administrateur (comme sur WhatsApp) ; description et règles, nomination d'autres administrateurs, ajout/retrait, « seuls les admins écrivent », départ, transfert automatique au départ du créateur, épingler/sourdine. **L'administrateur du système n'a aucun droit sur un groupe dont il n'est pas administrateur, et ne lit jamais une conversation dont il n'est pas membre.**
 - **Annonces officielles** : priorité (information/important/urgent), ciblage entreprise ou service, accusé de lecture, statistiques de lecture, archivage et recherche.
 - **Documents** : PDF, images, bureautique, ZIP ; contrôle d'extension, de taille, de quota **et du contenu réel** (magic bytes) ; type MIME imposé par le serveur ; téléchargement uniquement pour les membres ; bibliothèque filtrable.
 - **Notifications** : centre de notifications, toasts temps réel, push PWA, mode Ne pas déranger, aperçu sur écran verrouillé désactivé par défaut, pastille sur l'icône de l'application.
 - **Présence** : en ligne / absent (inactivité, onglet masqué) / ne pas déranger / hors ligne — indicative, non garantie.
 - **Administration** : supervision (comptes, volumes, sessions, échecs de connexion, stockage), utilisateurs (création avec lien d'activation, invitations, rôles, désactivation immédiate avec révocation des sessions et coupure du temps réel, lien de réinitialisation), services et matrice rôles/permissions, paramètres de sécurité, journal d'audit filtrable avec vérification d'intégrité.
+- **Historique des groupes** : un membre ne voit que ce qui a été envoyé depuis son arrivée (fil, aperçu et non-lus, recherche, messages importants, fichiers, citations, temps réel, actions par identifiant). S'il quitte le groupe puis revient, la date repart de son retour. La règle est portée par `Conversation.canSeeMessage`.
+- **Sécurité renforcée** : CSP sans ressource externe, isolation d'origine, adresse IP non falsifiable pour les limites anti-abus (`TRUST_PROXY=1` uniquement derrière Nginx), requêtes limitées en taille, API non mises en cache, mots de passe courants refusés, démarrage refusé en production si les secrets sont absents. Ctrl+I, F12 et les raccourcis voisins sont bloqués à titre dissuasif (`NEXT_PUBLIC_ALLOW_DEVTOOLS=1` pour développer) : aucune protection n'en dépend.
+- **Permissions modulaires** (`/admin/permissions`) : les fonctions sont regroupées par module (Messagerie, Appels et réunions, Statuts, Annonces, Administration, Sécurité et audit) dans un catalogue unique, `PERMISSION_MODULES` (`shared/domain/access.ts`). Chaque utilisateur peut recevoir ou perdre une permission ou un module entier, indépendamment de son rôle ; l'effet est immédiat et tracé. Garde-fous : on ne modifie pas ses propres droits, on n'accorde que ce qu'on détient, et les permissions ou comptes sensibles exigent `admins.manage`.
+- **Vu unique** : une photo ou un message vocal s'ouvre une seule fois par destinataire, sans téléchargement, transfert ni accès par la bibliothèque ; le fichier est effacé quand tous l'ont ouvert (14 jours au plus).
+- **Statuts** : texte sur fond coloré ou image, visibles 24 h par les personnes ayant une discussion ou un groupe en commun avec l'auteur ; « Vu par » et réponse en message privé.
+- **Réunions** (`/reunions`) : réunion immédiate ou programmée, lien `/reunions/abc-defg-hij` à copier ou envoyer dans une discussion. Tout utilisateur connecté qui a le lien peut entrer. Audio, vidéo et partage d'écran en WebRTC maillé : 8 participants maximum.
+- **Mentions** : `@prenom.nom` pour une personne, `@tous` pour le groupe, `@nom.du.groupe` pour un de vos groupes (proposés à la saisie de @). Les membres du groupe mentionné absents de la discussion reçoivent une notification, sans le contenu du message.
+- **Icône de groupe** : modifiable par les administrateurs du groupe, qui peuvent aussi supprimer tout message.
+- **Accusés** : ✓ envoyé, ✓✓ distribué (dès que le destinataire se connecte), ✓✓ bleu lu (discussion ouverte).
 - **Logique WhatsApp** :
   - liste avec filtres *Toutes / Non lues / Groupes / Importants*, épinglées en tête, coches ✓/✓✓ du dernier message, menu par discussion (clic droit ou appui long) ;
   - **archivage** : désépingle ; un nouveau message ressort la discussion, sauf en sourdine ;
@@ -100,7 +109,7 @@ Statuts : `En cours d'envoi` et `Échec` (côté client, avec « Réessayer ») 
   - actions par message :
     - **Transférer** vers 1 à 5 discussions (copie des pièces jointes, mention « Transféré ») ;
     - **Messages importants ⭐**, personnels, avec une page dédiée ;
-    - **Supprimer pour moi** ou **pour tout le monde** (auteur sous 48 h, responsable du groupe à tout moment) ;
+    - **Supprimer pour moi** ou **pour tout le monde** (auteur sous 48 h, administrateur du groupe à tout moment) ;
     - **Infos du message** (lu par / distribué à, avec les heures ; auteur uniquement).
 - **Apparence** : espace dédié dans la barre latérale (icône palette) avec aperçu en direct, cadrans de thème (sombre, clair, système), 6 couleurs unies et 6 dégradés (CIS Prestige, Aurore, Océan, Coucher de soleil, Lagon, Nébuleuse) appliqués aux boutons, à la sélection, aux bulles envoyées et à un halo d'ambiance ; préférence enregistrée sur le compte.
 - **Mobile / PWA** : installable, navigation basse, fil de discussion plein écran, zones sûres (encoche), page hors-ligne, mise à jour proposée à l'utilisateur.
@@ -108,8 +117,8 @@ Statuts : `En cours d'envoi` et `Échec` (côté client, avec « Réessayer ») 
 ### Comptes et arrivée dans les groupes
 
 1. **Créer un compte** : lien sur la page de connexion → `/inscription`. Chacun se connecte ensuite avec son e-mail (identifiant) et son mot de passe. Rôle par défaut : Collaborateur.
-2. **La personne a un compte** : l'administrateur l'ajoute à un groupe depuis *Administration → Utilisateurs* (icône « Ajouter à un groupe »), ou un responsable de groupe depuis le panneau du groupe.
-3. **La personne n'a pas de compte** : *Inviter* (en choisissant le groupe), ou depuis un groupe « Lui envoyer un lien d'invitation ». Le lien personnel (7 jours) se partage par WhatsApp, SMS, e-mail ou le partage du téléphone ; à la création du compte, la personne est connectée et arrive directement dans le groupe. Le bouton *Lien d'inscription* partage simplement l'adresse de la page « Créer un compte ».
+2. **La personne a un compte** : un administrateur du groupe l'ajoute depuis le panneau du groupe ; ajout direct si elle est déjà en relation avec lui (demande acceptée ou conversation commune), invitation à accepter sinon.
+3. **La personne n'a pas de compte** : *Inviter* (en choisissant un groupe que l'on administre), ou depuis un groupe « Lui envoyer un lien d'invitation ». Le lien personnel (7 jours) se partage par WhatsApp, SMS, e-mail ou le partage du téléphone ; à la création du compte, la personne est connectée et arrive directement dans le groupe. Le bouton *Lien d'inscription* partage simplement l'adresse de la page « Créer un compte ».
 
 Paramètres (*Administration → Sécurité → Inscription*) : activer/désactiver le lien, **limiter aux domaines e-mail de l'entreprise** (recommandé si l'application est exposée sur Internet, car un compte donne accès à l'annuaire), exiger la **validation par un administrateur** (comptes « En attente » à valider dans *Utilisateurs*). Une invitation vaut validation. Les inscriptions sont limitées à 5 par heure et par adresse IP.
 
@@ -129,14 +138,13 @@ Aucun e-mail n'est envoyé par l'application : l'administrateur transmet les lie
 | `audit.read` | ✔ | ✔ | | | | ✔ |
 | `announcements.publish` (entreprise) | ✔ | | ✔ | | | |
 | `announcements.publish.department` | ✔ | | | ✔ | | |
-| `groups.create` | ✔ | ✔ | | | | |
-| `groups.manage.any` | ✔ | ✔ | | | | |
+| `groups.create` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `directory.all` — voir tous les comptes | ✔ | ✔ | | | | |
 | `messages.send` | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 
 **Visibilité des collaborateurs** : sans `directory.all`, un utilisateur ne voit (annuaire, recherche, nouvelle discussion, ajout à un groupe) que les personnes partageant au moins un groupe avec lui — personne tant que l'administration ne l'a ajouté à aucun groupe. Les conversations privées déjà existantes restent accessibles.
 
-La matrice est stockée en base (`role_permissions`) et chargée à chaque requête ; après modification de `shared/domain/access.ts`, lancer `npm run db:permissions`. **Chaque action est vérifiée côté serveur** (Route Handlers, pages, Socket.IO) ; masquer un bouton n'est jamais la protection. Principe de confidentialité : aucune permission ne donne accès en lecture aux conversations privées d'autrui — `groups.manage.any` permet de gérer les membres d'un groupe, pas d'en lire l'historique sans en être membre.
+La matrice est stockée en base (`role_permissions`) et chargée à chaque requête ; après modification de `shared/domain/access.ts`, lancer `npm run db:permissions`. **Chaque action est vérifiée côté serveur** (Route Handlers, pages, Socket.IO) ; masquer un bouton n'est jamais la protection. Principe de confidentialité : aucune permission ne donne accès aux conversations d'autrui ni à la gestion d'un groupe : seul le rôle tenu dans le groupe compte (créateur ou administrateur nommé), y compris pour l'administrateur du système.
 
 ---
 
@@ -199,6 +207,8 @@ Le chiffrement **de bout en bout n'est pas implémenté** : TLS protège le tran
 ---
 
 ## 7. Production
+
+**Mise en ligne sur un VPS Ubuntu : suivre [deploy/DEPLOIEMENT.md](deploy/DEPLOIEMENT.md)** (`deploy/install.sh`). Ne jamais lancer `npm run db:seed` en production : il crée des comptes de démonstration ; `npm run db:admin` crée le premier administrateur.
 
 ```bash
 npm ci

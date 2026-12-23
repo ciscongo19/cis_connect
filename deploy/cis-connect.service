@@ -1,0 +1,29 @@
+[Unit]
+Description=CIS Connect
+After=network-online.target mariadb.service mysql.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cisconnect
+Group=cisconnect
+WorkingDirectory=/opt/cis-connect
+# Pas de npm ici : il écrirait ses journaux hors des dossiers autorisés.
+ExecStart=/usr/bin/node node_modules/tsx/dist/cli.mjs server.ts --production
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+# Durcissement : le service n'écrit que dans ses données et dans le cache de Next.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/cis-connect /opt/cis-connect/.next
+
+[Install]
+WantedBy=multi-user.target

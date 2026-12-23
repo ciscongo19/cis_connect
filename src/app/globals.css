@@ -1,26 +1,273 @@
 @import "tailwindcss";
 
+/* ── Charte CIS Connect : thème sombre, panneaux arrondis, accent violet, touche or CIS ── */
+@theme {
+  --font-sans: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #16151d;
+  --color-surface: #1e1d27;
+  --color-panel: #24232e;
+  --color-elevated: #2b2a36;
+  --color-hover: #302f3c;
+  --color-line: #2f2e3b;
+  --color-line-strong: #3b3a48;
+
+  --color-ink: #f2f1f7;
+  --color-soft: #c9c7d6;
+  --color-muted: #8f8d9e;
+  --color-faint: #64626f;
+
+  --color-brand: #a855f7;
+  --color-brand-strong: #9333ea;
+  --color-brand-to: #9333ea;
+  --color-brand-soft: color-mix(in srgb, var(--color-brand) 15%, transparent);
+  --color-gold: #c8a75e;
+  --color-sky: #38bdf8;
+  --color-amber: #f5a524;
+  --color-success: #22c55e;
+  --color-danger: #f43f5e;
+
+  --color-bubble-in: #2b2a36;
+  --color-on-brand: #ffffff;
+
+  --radius-panel: 1rem;
+  --shadow-pop: 0 18px 50px -12px rgb(0 0 0 / 0.6);
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: dark;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+
+  /* Dégradés dérivés de l'accent courant (deux teintes : brand → brand-to) */
+  --gradient-brand: linear-gradient(135deg, var(--color-brand), var(--color-brand-to));
+  --gradient-brand-soft: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-brand) 20%, transparent),
+    color-mix(in srgb, var(--color-brand-to) 8%, transparent)
+  );
+  --ambient: none;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+/* ── Apparence choisie par l'utilisateur (data-theme / data-accent posés sur <html>) ── */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-canvas: #f4f3f8;
+  --color-surface: #ffffff;
+  --color-panel: #f1f0f6;
+  --color-elevated: #ffffff;
+  --color-hover: #e7e5ef;
+  --color-line: #e4e2ec;
+  --color-line-strong: #d3d0de;
+
+  --color-ink: #1a1924;
+  --color-soft: #3f3d4c;
+  --color-muted: #6b6979;
+  --color-faint: #9b99a8;
+
+  --color-bubble-in: #eeedf4;
+
+  --shadow-pop: 0 18px 50px -12px rgb(30 25 50 / 0.25);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* Accents unis (dégradé tonal discret) — valeurs alignées sur ACCENTS (shared/domain/appearance.ts) */
+:root[data-accent="blue"] { --color-brand: #3b82f6; --color-brand-strong: #2563eb; --color-brand-to: #2563eb; }
+:root[data-accent="sky"] { --color-brand: #0ea5e9; --color-brand-strong: #0284c7; --color-brand-to: #0284c7; }
+:root[data-accent="teal"] { --color-brand: #14b8a6; --color-brand-strong: #0d9488; --color-brand-to: #0d9488; }
+:root[data-accent="emerald"] { --color-brand: #10b981; --color-brand-strong: #059669; --color-brand-to: #059669; }
+:root[data-accent="amber"] { --color-brand: #d97706; --color-brand-strong: #b45309; --color-brand-to: #b45309; }
+:root[data-accent="orange"] { --color-brand: #f97316; --color-brand-strong: #ea580c; --color-brand-to: #ea580c; }
+:root[data-accent="rose"] { --color-brand: #ec4899; --color-brand-strong: #db2777; --color-brand-to: #db2777; }
+:root[data-accent="bordeaux"] { --color-brand: #be123c; --color-brand-strong: #9f1239; --color-brand-to: #9f1239; }
+:root[data-accent="indigo"] { --color-brand: #6366f1; --color-brand-strong: #4f46e5; --color-brand-to: #4f46e5; }
+:root[data-accent="fuchsia"] { --color-brand: #d946ef; --color-brand-strong: #c026d3; --color-brand-to: #c026d3; }
+:root[data-accent="slate"] { --color-brand: #64748b; --color-brand-strong: #475569; --color-brand-to: #475569; }
+
+/* Accents dégradés : deux teintes franches */
+:root[data-accent="cis"] { --color-brand: #a855f7; --color-brand-strong: #9333ea; --color-brand-to: #c8a75e; }
+:root[data-accent="aurora"] { --color-brand: #8b5cf6; --color-brand-strong: #7c3aed; --color-brand-to: #ec4899; }
+:root[data-accent="ocean"] { --color-brand: #3b82f6; --color-brand-strong: #2563eb; --color-brand-to: #14b8a6; }
+:root[data-accent="sunset"] { --color-brand: #f97316; --color-brand-strong: #ea580c; --color-brand-to: #e11d48; }
+:root[data-accent="lagoon"] { --color-brand: #10b981; --color-brand-strong: #059669; --color-brand-to: #0ea5e9; }
+:root[data-accent="nebula"] { --color-brand: #6366f1; --color-brand-strong: #4f46e5; --color-brand-to: #06b6d4; }
+
+/* Halo d'ambiance pour les accents dégradés */
+:root:is([data-accent="cis"], [data-accent="aurora"], [data-accent="ocean"], [data-accent="sunset"], [data-accent="lagoon"], [data-accent="nebula"]) {
+  --ambient:
+    radial-gradient(60rem 36rem at 100% -10%, color-mix(in srgb, var(--color-brand-to) 13%, transparent), transparent 70%),
+    radial-gradient(50rem 32rem at 15% 110%, color-mix(in srgb, var(--color-brand) 12%, transparent), transparent 70%);
+}
+
+/*
+ * Bulle des messages envoyés : couleur d'accent de l'utilisateur, texte blanc,
+ * pour la distinguer nettement des messages reçus (bg-bubble-in, neutre).
+ * Les jetons sont redéfinis pour le contenu (lecteur vocal, mentions, citations, liens).
+ */
+.bubble-out {
+  --accent-ink: var(--color-brand-strong);
+  background-color: var(--color-brand);
+  background-image: var(--gradient-brand);
+  color: #ffffff;
+
+  & > * {
+    --color-ink: #ffffff;
+    --color-soft: rgb(255 255 255 / 0.9);
+    --color-muted: rgb(255 255 255 / 0.78);
+    --color-faint: rgb(255 255 255 / 0.6);
+    --color-brand: #ffffff;
+    --color-brand-strong: rgb(255 255 255 / 0.85);
+    --color-on-brand: var(--accent-ink);
+    --color-line-strong: rgb(255 255 255 / 0.35);
+    --color-sky: #ffffff;
   }
 }
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  overscroll-behavior-y: none;
+}
+
+::selection {
+  background: var(--color-brand-soft);
+}
+
+/* iPhone : Safari zoome sur tout champ de moins de 16 px, ce qui décale la page entière. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Progression d'un statut (la durée est fixée par le composant) */
+@keyframes status-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.status-progress {
+  animation: status-progress linear forwards;
+}
+
+/* Barres de défilement discrètes */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+/* Dans la couche base : un champ peut s'en passer avec focus:outline-none (une règle hors couche l'emporterait toujours). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+@utility panel {
+  @apply rounded-[var(--radius-panel)] bg-surface;
+}
+@utility input {
+  @apply w-full rounded-xl border border-line bg-panel px-3.5 py-2.5 text-sm text-ink transition placeholder:text-faint focus:border-brand focus:outline-none;
+}
+@utility label {
+  @apply mb-1.5 block text-xs font-medium text-muted;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-brand text-white hover:brightness-110;
+  background-image: var(--gradient-brand);
+  box-shadow: 0 8px 22px -12px var(--color-brand);
+}
+/* Fond en dégradé de l'accent (rail actif, pastilles, logos de section) */
+@utility bg-brand-gradient {
+  background-color: var(--color-brand);
+  background-image: var(--gradient-brand);
+}
+/* Fond « doux » en dégradé pour les éléments sélectionnés */
+@utility bg-brand-gradient-soft {
+  background-image: var(--gradient-brand-soft);
+}
+/* Texte en dégradé */
+@utility text-brand-gradient {
+  background-image: var(--gradient-brand);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+/* Fond de l'application : couleur du thème + halo d'ambiance éventuel */
+@utility bg-ambient {
+  background-color: var(--color-canvas);
+  background-image: var(--ambient);
+  background-attachment: fixed;
+}
+@utility btn-ghost {
+  @apply btn bg-panel text-soft hover:bg-hover hover:text-ink;
+}
+@utility btn-danger {
+  @apply btn bg-danger/15 text-danger hover:bg-danger/25;
+}
+@utility icon-btn {
+  @apply inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-muted transition hover:bg-hover hover:text-ink;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium;
+}
+
+.pb-safe {
+  padding-bottom: var(--safe-bottom);
+}
+.pt-safe {
+  padding-top: var(--safe-top);
+}
+
+/* Réactions de réunion : elles montent puis s'effacent. */
+@keyframes meeting-reaction {
+  0% { opacity: 0; transform: translateY(16px) scale(0.8); }
+  15% { opacity: 1; transform: translateY(0) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-48px); }
+}
+.meeting-reaction {
+  animation: meeting-reaction 3.5s ease-out forwards;
+}
+
+@keyframes typing-dot {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+.typing-dot {
+  animation: typing-dot 1.2s infinite;
+}
+.typing-dot:nth-child(2) { animation-delay: 0.15s; }
+.typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Fond des discussions façon WhatsApp : motif discret de points et bulles, teinté par l'accent */
+.chat-wallpaper {
+  background-color: color-mix(in srgb, var(--color-canvas) 70%, var(--color-surface));
+  background-image:
+    radial-gradient(circle at 20% 30%, color-mix(in srgb, var(--color-brand) 9%, transparent) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 70% 65%, color-mix(in srgb, var(--color-brand-to) 8%, transparent) 0 3px, transparent 3.5px),
+    radial-gradient(circle at 45% 85%, color-mix(in srgb, var(--color-ink) 4%, transparent) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 85% 15%, color-mix(in srgb, var(--color-ink) 4%, transparent) 0 6px, transparent 6.5px);
+  background-size: 56px 56px, 84px 84px, 40px 40px, 120px 120px;
 }
